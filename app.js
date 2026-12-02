@@ -87,17 +87,26 @@ function cleanTag(g) {
   };
 }
 
+const NOTE_F = ['topic', 'who', 'main', 'decided', 'todo', 'ask', 'extra'];
+function cleanNote(n) {
+  if (!n || typeof n !== 'object' || !n.id) return null;
+  const o = { id: String(n.id), when: /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(n.when || '') ? n.when : '', updatedAt: +n.updatedAt || 0, deleted: !!n.deleted };
+  NOTE_F.forEach(k => { o[k] = String(n[k] || '').slice(0, 4000); });
+  return o;
+}
+
 /* ---------- state ---------- */
 let D = Object.assign({ tasks: [], dirty: false, rev: 0, lastSync: 0 }, lsGet(K_DATA, {}));
 D.tasks = (D.tasks || []).map(clean).filter(Boolean);
 D.tags = (D.tags || []).map(cleanTag).filter(g => g && g.name);
+D.notes = (D.notes || []).map(cleanNote).filter(Boolean);
 let C = Object.assign({ token: '', gist: '', view: 'matrix', showDone: false, status: 'active', fq: 'all', ftag: 'all', group: 'none', sort: 'q' }, lsGet(K_CFG, {}));
 let search = '';
 const clock = () => Date.now() + (+C.skew || 0); // local time corrected by GitHub's server clock (see gh())
 let drag = null, hold = null, pendingRender = false;
 let syncing = false, again = false, lastErr = '', pushTimer = null, installEvt = null;
 
-const saveData = () => lsSet(K_DATA, { tasks: D.tasks, tags: D.tags, dirty: D.dirty, rev: D.rev, lastSync: D.lastSync });
+const saveData = () => lsSet(K_DATA, { tasks: D.tasks, tags: D.tags, notes: D.notes, dirty: D.dirty, rev: D.rev, lastSync: D.lastSync });
 const setC = o => { Object.assign(C, o); lsSet(K_CFG, C); };
 const configured = () => !!(C.token && C.gist);
 const live = () => D.tasks.filter(t => !t.deleted);
@@ -814,6 +823,67 @@ function confirmClearDone() {
   });
 }
 
+/* ---------- quick notes (meeting / call template) ---------- */
+const liveNotes = () => D.notes.filter(n => !n.deleted).sort((a, b) => (b.when || '').localeCompare(a.when || '') || b.updatedAt - a.updatedAt);
+const nowLocal = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; };
+const noteLines = (txt, box) => String(txt || '').split('\n').map(l => l.replace(/^\s*(?:[-•*]\s*)?(?:\[[ xX]?\]\s*)?/, '').trim()).filter(Boolean).map(l => (box ? '- [ ] ' : '- ') + l);
+function noteText(n) {
+  const w = n.when ? n.when.replace(/-/g, '/').replace('T', ' ⏰ ') : '';
+  const sec = (title, lines) => lines.length ? ['', title, ...lines] : [];
+  return [`📝 NOTE | 📅 ${w}`.trimEnd(), `🏷️ Chủ đề: ${n.topic.trim()}`, `👥 Với ai: ${n.who.trim()}`,
+    ...sec('📌 Nội dung chính', noteLines(n.main)), ...sec('✅ Quyết định / Đã chốt', noteLines(n.decided)),
+    ...sec('🎯 Việc cần làm (Ai – Việc – Hạn)', noteLines(n.todo, true)), ...sec('❓ Câu hỏi / Cần confirm', noteLines(n.ask)),
+    ...sec('💡 Ghi chú thêm', noteLines(n.extra))].join('\n');
+}
+function openNote(id) {
+  const ex = id && D.notes.find(n => n.id === id && !n.deleted);
+  const n = ex || { when: nowLocal(), topic: '', who: '', main: '', decided: '', todo: '', ask: '', extra: '' };
+  const ta = (k, label, ph, rows) => `<div class="lbl">${label}</div><textarea id="n-${k}" rows="${rows}" maxlength="4000" placeholder="${ph}">${esc(n[k])}</textarea>`;
+  const cnt = liveNotes().length;
+  openSheet(`<div class="sh"><b>${ex ? 'Edit note' : 'Quick note'}</b><button class="x" data-act="close" aria-label="Close">✕</button></div>
+    ${cnt ? `<button type="button" class="linkbtn" id="n-list">Saved notes (${cnt}) ›</button>` : ''}
+    <div class="lbl">📅 Date &amp; time</div><input id="n-when" type="datetime-local" value="${esc(n.when)}">
+    <div class="lbl">🏷️ Topic</div><input id="n-topic" type="text" maxlength="200" value="${esc(n.topic)}" placeholder="What is it about?" autocomplete="off">
+    <div class="lbl">👥 With whom</div><input id="n-who" type="text" maxlength="200" value="${esc(n.who)}" placeholder="Names" autocomplete="off">
+    ${ta('main', '📌 Main points', 'One point per line', 4)}
+    ${ta('decided', '✅ Decided', 'One per line', 2)}
+    ${ta('todo', '🎯 To do (who – what – when)', 'One per line', 3)}
+    ${ta('ask', '❓ Questions / to confirm', 'One per line', 2)}
+    ${ta('extra', '💡 Extra notes', '', 2)}
+    <span id="n-msg" class="msg"></span>
+    <div class="acts" style="flex-wrap:wrap">
+      ${ex ? '<button class="btn danger" id="n-del">Delete</button>' : ''}
+      <button class="btn" id="n-copy">Copy text</button>
+      <button class="btn primary" id="n-save">Save</button>
+    </div>`, () => {
+    const val = () => Object.assign({ when: $('#n-when').value }, ...NOTE_F.map(k => ({ [k]: $('#n-' + k).value })));
+    const init = JSON.stringify(val());
+    sheetGuard = () => JSON.stringify(val()) !== init;
+    if ($('#n-list')) $('#n-list').onclick = () => (sheetGuard() ? toast('Save or clear this note first') : openNotes());
+    $('#n-copy').onclick = async () => { $('#n-msg').textContent = (await copyText(noteText(val()))) ? '✓ Copied' : '✗ Could not copy'; };
+    $('#n-save').onclick = () => {
+      const v = val();
+      if (!NOTE_F.some(k => v[k].trim())) { $('#n-msg').textContent = 'Write something first'; return; }
+      mutate(() => {
+        if (ex) Object.assign(ex, v, { updatedAt: clock() });
+        else D.notes.push(cleanNote(Object.assign({ id: uid(), updatedAt: clock(), deleted: false }, v)));
+      });
+      closeSheet(); toast('Note saved');
+    };
+    if ($('#n-del')) $('#n-del').onclick = () => { mutate(() => { ex.deleted = true; ex.updatedAt = clock(); }); closeSheet(); toast('Note deleted', () => mutate(() => { ex.deleted = false; ex.updatedAt = clock(); })); };
+    if (!ex) $('#n-topic').focus();
+  });
+}
+function openNotes() {
+  const rows = liveNotes().map(n => `<button type="button" class="nrow" data-nid="${n.id}"><b>${esc(n.topic || '(no topic)')}</b><small>${esc((n.when || '').replace('T', ' '))}${n.who ? ' · ' + esc(n.who) : ''}</small></button>`).join('');
+  openSheet(`<div class="sh"><b>Saved notes</b><button class="x" data-act="close" aria-label="Close">✕</button></div>
+    <div class="acts"><button class="btn primary" id="n-new">+ New note</button></div>
+    ${rows || '<p class="empty">No notes yet.</p>'}`, () => {
+    $('#n-new').onclick = () => openNote();
+    document.querySelectorAll('#panel [data-nid]').forEach(b => { b.onclick = () => openNote(b.dataset.nid); });
+  });
+}
+
 function openTags() {
   const rows = liveTags().map(g => {
     const n = live().filter(t => !t.done && (t.tags || []).includes(g.id)).length;
@@ -913,9 +983,10 @@ function openSettings() {
         const obj = JSON.parse(await f.text());
         const ts = (Array.isArray(obj) ? obj : (obj.tasks || [])).map(clean).filter(Boolean);
         const gs = (Array.isArray(obj) ? [] : (obj.tags || [])).map(cleanTag).filter(g => g && g.name);
-        if (!ts.length && !gs.length) throw new Error('No tasks found in this file');
+        const ns = (Array.isArray(obj) ? [] : (obj.notes || [])).map(cleanNote).filter(Boolean);
+        if (!ts.length && !gs.length && !ns.length) throw new Error('No tasks found in this file');
         const before = live().length;
-        mutate(() => { D.tasks = merge(D.tasks, ts); D.tags = merge(D.tags, gs); });
+        mutate(() => { D.tasks = merge(D.tasks, ts); D.tags = merge(D.tags, gs); D.notes = merge(D.notes, ns); });
         msg2.textContent = `✓ Imported — ${live().length - before} new task(s) added (newer local edits are kept)`;
       } catch (err) { msg2.textContent = '✗ ' + (err.message || 'Invalid backup file'); }
       e.target.value = '';
@@ -949,7 +1020,7 @@ function openSettings() {
 
 /* ---------- sync (GitHub Gist) ---------- */
 function serialize() {
-  return JSON.stringify({ version: 2, updated: new Date().toISOString(), tags: D.tags, tasks: [...D.tasks].sort((a, b) => a.created - b.created) }, null, 1);
+  return JSON.stringify({ version: 2, updated: new Date().toISOString(), tags: D.tags, notes: D.notes, tasks: [...D.tasks].sort((a, b) => a.created - b.created) }, null, 1);
 }
 async function gh(path, opts = {}) {
   const r = await fetch('https://api.github.com' + path, Object.assign({}, opts, {
@@ -1003,7 +1074,7 @@ function schedulePush() {
 async function pullGist(id) {
   const g = await gh('/gists/' + id);
   const f = g.files && g.files[FILE];
-  let tasks = [], tags = [];
+  let tasks = [], tags = [], notes = [];
   if (f) {
     let text = f.content;
     if (f.truncated) text = await (await fetch(f.raw_url, { cache: 'no-store' })).text();
@@ -1011,8 +1082,9 @@ async function pullGist(id) {
     try { obj = JSON.parse(text); } catch (_) { throw new Error('tasks.json in the Gist is not valid JSON'); }
     tasks = (Array.isArray(obj) ? obj : (obj.tasks || [])).map(clean).filter(Boolean);
     tags = (Array.isArray(obj) ? [] : (obj.tags || [])).map(cleanTag).filter(g => g && g.name);
+    notes = (Array.isArray(obj) ? [] : (obj.notes || [])).map(cleanNote).filter(Boolean);
   }
-  return { tasks, tags };
+  return { tasks, tags, notes };
 }
 // Gist has no compare-and-swap, so: pull, merge, re-pull right before writing (picks up another device's push made meanwhile),
 // write, then read back once more to confirm nothing newer slipped in; if it did, merge it and push again.
@@ -1023,11 +1095,11 @@ async function sync() {
   syncing = true; lastErr = ''; updateSyncUI();
   const id = encodeURIComponent(C.gist);
   let promoted = [];
-  const absorb = r => { D.tasks = merge(D.tasks, r.tasks); D.tags = merge(D.tags, r.tags); };
+  const absorb = r => { D.tasks = merge(D.tasks, r.tasks); D.tags = merge(D.tags, r.tags); D.notes = merge(D.notes, r.notes || []); };
   try {
     let remote = await pullGist(id);
     absorb(remote);
-    if (!same(D.tasks, remote.tasks) || !same(D.tags, remote.tags)) {
+    if (!same(D.tasks, remote.tasks) || !same(D.tags, remote.tags) || !same(D.notes, remote.notes)) {
       const fresh = await pullGist(id); // re-read just before writing
       absorb(fresh);
       const revAtPush = D.rev;
@@ -1037,7 +1109,7 @@ async function sync() {
       const sd = Date.parse(put && put.updated_at);
       if (sd) { const sk = sd - (t0 + Date.now()) / 2; if (Math.abs(sk - (+C.skew || 0)) > 1500) setC({ skew: Math.abs(sk) < 1500 ? 0 : Math.round(sk) }); }
       const back = await pullGist(id); // read back: did another device write in between?
-      const lost = !same(D.tasks, back.tasks) || !same(D.tags, back.tags);
+      const lost = !same(D.tasks, back.tasks) || !same(D.tags, back.tags) || !same(D.notes, back.notes);
       absorb(back);
       if (lost) again = true; else if (D.rev === revAtPush) D.dirty = false;
     } else {
@@ -1165,6 +1237,7 @@ document.addEventListener('click', e => {
     case 'addq': openAdd(a.dataset.q); break;
     case 'expand': openQuad(a.dataset.q); break;
     case 'tags': openTags(); break;
+    case 'note': openNote(); break;
     case 'settings': openSettings(); break;
     case 'sync': configured() ? sync() : openSettings(); break;
     case 'close': closeSheet(); break;

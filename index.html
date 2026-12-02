@@ -330,6 +330,11 @@ mark{background:#ffe066;color:#222;border-radius:3px;padding:0 1px}
   #app.v-matrix.compact .tl-t b .santa,#app.v-matrix.compact .tl-t b .l{display:none}
   #app.v-matrix.compact .tl-t b .s{display:inline}
 }
+.qs{gap:8px}
+.notebtn{flex:none;min-height:38px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text);font-weight:600;font-size:14px}
+.nrow{display:block;width:100%;text-align:left;padding:10px 12px;margin-top:8px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--text)}
+.nrow small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+#panel textarea,#panel input[type=datetime-local]{width:100%}
 .tg[data-name]{cursor:pointer}
 .tt:focus-visible,.ttl:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:8px}
 @media (min-height:521px){.seg button{min-height:36px}}
@@ -424,11 +429,11 @@ mark{background:#ffe066;color:#222;border-radius:3px;padding:0 1px}
   <button class="ico" data-act="settings" aria-label="Settings">
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>Settings</span>
   </button>
-  <div class="qs"><input id="qs-in" type="search" placeholder="Quick search — title, detail, tag  ( / )" autocomplete="off" enterkeyhint="search" aria-label="Quick search"></div>
+  <div class="qs"><button class="notebtn" data-act="note" aria-label="Quick note">📝 Note</button><input id="qs-in" type="search" placeholder="Quick search — title, detail, tag  ( / )" autocomplete="off" enterkeyhint="search" aria-label="Quick search"></div>
 </header>
 
 <main id="app"></main>
-<footer class="ver" id="ver"><span>Version 20261202a</span><span id="mood"></span></footer>
+<footer class="ver" id="ver"><span>Version 20261202b</span><span id="mood"></span></footer>
 
 <button class="fab" data-act="add" aria-label="Add task">
   <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
