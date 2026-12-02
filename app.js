@@ -113,7 +113,7 @@ function mutate(fn) {
   saveData(); render(); schedulePush();
   announcePromo(mv);
 }
-/* Auto-promote: an active task whose deadline is within N days (default 2, or overdue) moves up one urgency level:
+/* Auto-promote: an active task whose deadline is within N days (default 2; never when already overdue) moves up one urgency level:
    Next -> Now, Maybe -> Hand off. Backlog (unsorted) is left alone. Each task is promoted once per deadline,
    so putting it back by hand (or via Undo) sticks. */
 const PROMO = { q2: 'q1', q4: 'q3' };
@@ -136,7 +136,8 @@ function promote() {
   if (!days) return moved;
   D.tasks.forEach(t => {
     if (t.deleted || t.done || !t.due || !PROMO[t.q] || t.promotedFor === t.due) return;
-    if (dayDiff(t.due, lim) > days) return;
+    const dd = dayDiff(t.due, lim);
+    if (dd > days || dd < 0) return; // overdue tasks stay on the board they are on
     moved.push({ id: t.id, from: t.q });
     t.homeQ = t.homeQ || t.q; // remember the board it really belongs to (repeating tasks return there)
     logHist(t, { q: PROMO[t.q] }, 'auto');
@@ -874,7 +875,7 @@ function openSettings() {
     ${pane('Preferences', `<label class="chk-row"><input type="checkbox" id="s-compact" ${C.compact === false ? '' : 'checked'}> Compact cards in Matrix (one line per task)</label>
     <label class="chk-row"><input type="checkbox" id="s-fx" ${C.fx === false ? '' : 'checked'}> Celebration effect when a task is completed 🎉</label>
     <label class="chk-row"><input type="checkbox" id="s-brief" ${C.brief === false ? '' : 'checked'}> Show “Today’s focus” (overdue + due today) when the app opens</label>
-    <div class="lbl">Auto-promote tasks due within (Next → Now, Maybe → Hand off)</div>
+    <div class="lbl">Auto-promote tasks due within (Next → Now, Maybe → Hand off; overdue tasks stay put)</div>
     <select id="s-promo">${[[0, 'Off'], [1, '1 day'], [2, '2 days'], [3, '3 days'], [5, '5 days']].map(([v, l]) => `<option value="${v}" ${(C.autoPromote === undefined ? 2 : +C.autoPromote) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <div class="acts"><button class="btn" id="s-install" ${installEvt ? '' : 'hidden'}>Install app</button></div>`)}
     ${pane('Data', `<div class="acts" style="flex-wrap:wrap">
