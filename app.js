@@ -696,11 +696,11 @@ function openAdd(preQ, prefill) {
     ${pinField('f-pin', false)}
     <button type="button" class="linkbtn" id="f-more" aria-expanded="false">More options ▾</button>
     <div id="f-opts" hidden>
-      <div class="lbl">Detail</div><textarea id="f-detail" rows="3" maxlength="2000" placeholder="Detail (optional)"></textarea>
+      <div class="lbl">Detail</div><textarea id="f-detail" rows="7" maxlength="2000" placeholder="Detail (optional)"></textarea>
       <div class="lbl">Tags (optional)</div>${tagPicker(tsel)}
       <div class="lbl">Repeat</div>${repeatSelect('f-rep', null)}
     </div>
-    <div class="acts"><span id="f-msg" class="msg"></span><button class="btn primary" id="f-add">Add</button></div>`, () => {
+    <div class="acts stk"><span id="f-msg" class="msg"></span><button class="btn primary" id="f-add">Add</button></div>`, () => {
     const ti = $('#f-title'), de = $('#f-detail');
     let simT, dupOk = false;
     const showSim = () => {
@@ -751,10 +751,9 @@ function openEdit(id, back) { // back: optional function that reopens the list t
   openSheet(`<div class="sh">${back ? '<button class="btn back" id="e-back" aria-label="Back to the list">← Back</button>' : ''}<b>Edit task</b><button class="x" data-act="close" aria-label="Close">✕</button></div>
     <input id="e-title" type="text" value="${esc(t.title)}" maxlength="200" autocomplete="off">
     <div class="lbl">Detail</div>
-    <textarea id="e-detail" rows="4" maxlength="2000" placeholder="Detail (optional)">${esc(t.detail)}</textarea>
+    <textarea id="e-detail" rows="8" maxlength="2000" placeholder="Detail (optional)">${esc(t.detail)}</textarea>
     <div class="lbl">Move to</div>${chips(q)}
-    <div class="lbl">Start date (optional — default: the day it was created)</div>${dateField('e-start', t.start, false)}
-    <div class="lbl">Deadline</div>${dateField('e-due', t.due, true)}
+    <div class="dates2"><div class="lbl" title="Default: the day it was created">Start (optional)</div><div class="lbl">Deadline</div>${dateField('e-start', t.start, false)}${dateField('e-due', t.due, true)}</div>
     <div class="lbl">Type</div>${typeField('e-prv', t.personal)}
     ${pinField('e-pin', t.pinned)}
     <div class="lbl">Progress</div>${progressField('e-pg', t.progress || 0)}
@@ -762,7 +761,7 @@ function openEdit(id, back) { // back: optional function that reopens the list t
     <div class="lbl">Tags</div>${tagPicker(tsel)}
     ${t.done ? `<p class="hint">Done ${esc(doneText(t))}</p>` : ''}
     ${historyHTML(t)}
-    <div class="acts"><button class="btn danger" id="e-del">Delete</button><button class="btn ok" id="e-done">${t.done ? '↩ Reopen' : '✓ Done'}</button><button class="btn primary" id="e-save">Save</button></div>`, () => {
+    <div class="acts stk"><button class="btn danger" id="e-del">Delete</button><button class="btn ok" id="e-done">${t.done ? '↩ Reopen' : '✓ Done'}</button><button class="btn primary" id="e-save">Save</button></div>`, () => {
     const finish = () => { if (back) back(); else closeSheet(); };
     bindChips(v => { q = v; });
     bindQuickDates();
@@ -857,7 +856,7 @@ function openNote(id) {
     ${ta('ask', '❓ Questions / to confirm', 'One per line', 2)}
     ${ta('extra', '💡 Extra notes', '', 2)}
     <span id="n-msg" class="msg"></span>
-    <div class="acts" style="flex-wrap:wrap">
+    <div class="acts stk" style="flex-wrap:wrap">
       ${ex ? '<button class="btn danger" id="n-del">Delete</button>' : ''}
       <button class="btn" id="n-copy">Copy text</button>
       <button class="btn primary" id="n-save">Save</button>

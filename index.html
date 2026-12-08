@@ -335,6 +335,12 @@ mark{background:#ffe066;color:#222;border-radius:3px;padding:0 1px}
 .nrow{display:block;width:100%;text-align:left;padding:10px 12px;margin-top:8px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--text)}
 .nrow small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
 #panel textarea,#panel input[type=datetime-local]{width:100%}
+.panel textarea#f-detail,.panel textarea#e-detail{min-height:160px;line-height:1.45}
+.dates2{display:grid;grid-template-columns:1fr 1fr;column-gap:10px}
+.dates2 .dfield{display:contents}
+.dates2 .dfield .chips{grid-column:1/-1}
+.dates2 input[type=date]{min-width:0}
+.panel .acts.stk{position:sticky;bottom:0;z-index:5;margin:14px -16px calc(-16px - env(safe-area-inset-bottom));padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
 .tg[data-name]{cursor:pointer}
 .tt:focus-visible,.ttl:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:8px}
 @media (min-height:521px){.seg button{min-height:36px}}
@@ -433,7 +439,7 @@ mark{background:#ffe066;color:#222;border-radius:3px;padding:0 1px}
 </header>
 
 <main id="app"></main>
-<footer class="ver" id="ver"><span>Version 20261208a</span><span id="mood"></span></footer>
+<footer class="ver" id="ver"><span>Version 20261208b</span><span id="mood"></span></footer>
 
 <button class="fab" data-act="add" aria-label="Add task">
   <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
