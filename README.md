@@ -4,6 +4,7 @@ A static web app (plain HTML/JS, no build step) that you can install as a PWA on
 
 ## Features
 
+- **Pin to top**: tick *📌 Pin to top* when adding or editing a task and it stays above the other tasks in its list, in every view. Pinned tasks show a 📌.
 - **Quick note**: the 📝 Note button opens a meeting/call template (topic, who, main points, decided, to-do, questions, extra). Save it (synced through the Gist like tasks), reopen it from *Saved notes*, or **Copy text** to paste into Teams as plain text.
 - **Three views**: **Matrix** (overview), **List** (one column grouped by board, full titles, deadline and tags — best on phones) and **Table**.
 - **Status in words**: in the compact Matrix, late and due-soon tasks carry a text chip (Late 2d, Today, Tomorrow) instead of colour only.

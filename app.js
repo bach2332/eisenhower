@@ -67,6 +67,7 @@ function clean(t) {
     promotedFor: t.promotedFor ? String(t.promotedFor) : null,
     progress: Math.min(100, Math.max(0, Math.round(+t.progress) || 0)),
     personal: !!t.personal,
+    pinned: !!t.pinned,
     hist: Array.isArray(t.hist) ? t.hist.filter(h => h && +h.at && Array.isArray(h.c)).slice(-HIST_MAX) : [],
     repeat: ['daily', 'weekly', 'monthly'].includes(t.repeat) ? t.repeat : null,
     reopenOn: isDate(t.reopenOn) ? t.reopenOn : null,
@@ -169,10 +170,11 @@ function runPromote() { // outside of a user edit: load, new day, after sync
   return mv;
 }
 /* ---------- edit history (kept inside each task, so it syncs with it) ---------- */
-const HIST_F = { title: 'Title', detail: 'Detail', q: 'Board', due: 'Deadline', start: 'Start', progress: 'Progress', personal: 'Type', repeat: 'Repeat', tags: 'Tags', done: 'Done', deleted: 'Deleted' };
+const HIST_F = { title: 'Title', detail: 'Detail', q: 'Board', due: 'Deadline', start: 'Start', progress: 'Progress', personal: 'Type', pinned: 'Pin', repeat: 'Repeat', tags: 'Tags', done: 'Done', deleted: 'Deleted' };
 function histShow(f, v) {
   if (f === 'q') return QN[v] || '—';
   if (f === 'personal') return v ? 'Personal' : 'Business';
+  if (f === 'pinned') return v ? 'Pinned' : 'Unpinned';
   if (f === 'progress') return (v || 0) + '%';
   if (f === 'done' || f === 'deleted') return v ? 'yes' : 'no';
   if (f === 'tags') return (v || []).map(id => (tagById(id) || {}).name).filter(Boolean).join(', ') || '—';
@@ -186,7 +188,7 @@ function logHist(t, o, src) { // call inside mutate(), before the task is change
     if (!(f in o)) return;
     const a = f === 'tags' ? [...(t.tags || [])].sort().join() : (t[f] == null ? '' : t[f]);
     const b = f === 'tags' ? [...(o.tags || [])].sort().join() : (o[f] == null ? '' : o[f]);
-    if (a === b || (f === 'done' || f === 'deleted' || f === 'personal') && !a === !b) return;
+    if (a === b || (f === 'done' || f === 'deleted' || f === 'personal' || f === 'pinned') && !a === !b) return;
     c.push([HIST_F[f], histShow(f, t[f]), histShow(f, o[f])]);
   });
   if (!c.length) return;
@@ -200,7 +202,7 @@ function patch(id, o, src) {
 function addTask(f) {
   const now = clock();
   mutate(() => D.tasks.push({
-    id: uid(), title: f.title, detail: f.detail || '', promotedFor: f.due || null, progress: f.progress || 0, personal: !!f.personal, repeat: f.repeat || null, reopenOn: null, nextDue: null, homeQ: null, q: f.q, done: false, doneAt: null, doneFrom: null,
+    id: uid(), title: f.title, detail: f.detail || '', promotedFor: f.due || null, progress: f.progress || 0, personal: !!f.personal, pinned: !!f.pinned, repeat: f.repeat || null, reopenOn: null, nextDue: null, homeQ: null, q: f.q, done: false, doneAt: null, doneFrom: null,
     start: null, due: f.due || (f.repeat ? today() : null), created: now, updatedAt: now, deleted: false, tags: f.tags || [], hist: [{ at: now, s: 'created', c: [] }],
   }));
 }
@@ -267,7 +269,8 @@ const cmpDue = (a, b) => {
 // tasks that have a deadline always sit above those without one
 const cmpTop = (a, b) => (b.due ? 1 : 0) - (a.due ? 1 : 0);
 // list order: dated tasks by deadline (nearest first); undated tasks by manual order, then creation time
-const cmpList = (a, b) => cmpTop(a, b) || (a.due ? cmpDue(a, b) : cmpOrder(a, b) || a.created - b.created);
+const cmpPin = (a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0); // pinned tasks first
+const cmpList = (a, b) => cmpPin(a, b) || cmpTop(a, b) || (a.due ? cmpDue(a, b) : cmpOrder(a, b) || a.created - b.created);
 // manual order: tasks with an order come first (ascending); the rest keep their default sort
 const cmpOrder = (a, b) => {
   const x = a.order, y = b.order;
@@ -289,7 +292,8 @@ function hl(text) { // escape + highlight the search text
   return out + esc(text.slice(i));
 }
 const RPT = '<span class="rpt" title="Repeats"> 🔁</span>';
-const PRV = t => t.personal ? '<span class="prv" title="Personal (private)" aria-label="Personal">🔒</span>' : '';
+const PRV = t => (t.pinned ? '<span class="prv" title="Pinned" aria-label="Pinned">📌</span>' : '') + (t.personal ? '<span class="prv" title="Personal (private)" aria-label="Personal">🔒</span>' : '');
+const pinField = (id, on) => `<label class="chk-row typ"><input type="checkbox" id="${id}"${on ? ' checked' : ''}><span>📌 Pin to top <small>(stays above the other tasks in its list)</small></span></label>`;
 const typeField = (id, on) => `<label class="chk-row typ"><input type="checkbox" id="${id}"${on ? ' checked' : ''}><span>🔒 Personal <small>(private — leave unchecked for Business)</small></span></label>`;
 const tagsHTML = t => {
   const g = taskTags(t);
@@ -394,9 +398,9 @@ function tableBodyHTML() {
   L = L.filter(match);
   const sorters = {
     q: (a, b) => QORD[a.q] - QORD[b.q] || cmpList(a, b),
-    due: cmpDue,
-    new: (a, b) => b.created - a.created,
-    title: (a, b) => a.title.localeCompare(b.title),
+    due: (a, b) => cmpPin(a, b) || cmpDue(a, b),
+    new: (a, b) => cmpPin(a, b) || b.created - a.created,
+    title: (a, b) => cmpPin(a, b) || a.title.localeCompare(b.title),
   };
   L.sort(sorters[C.sort] || sorters.q);
   if (!L.length) return '<p class="empty big">No tasks here.</p>';
@@ -689,6 +693,7 @@ function openAdd(preQ, prefill) {
     <div class="lbl">Board</div>${chips(q)}
     <div class="lbl">Deadline (optional)</div>${dateField('f-due', '', true)}
     <div class="lbl">Type</div>${typeField('f-prv', false)}
+    ${pinField('f-pin', false)}
     <button type="button" class="linkbtn" id="f-more" aria-expanded="false">More options ▾</button>
     <div id="f-opts" hidden>
       <div class="lbl">Detail</div><textarea id="f-detail" rows="3" maxlength="2000" placeholder="Detail (optional)"></textarea>
@@ -705,7 +710,7 @@ function openAdd(preQ, prefill) {
     };
     ti.addEventListener('input', () => { dupOk = false; $('#f-msg').textContent = ''; clearTimeout(simT); simT = setTimeout(showSim, 120); });
     if (prefill) { ti.value = prefill; showSim(); }
-    sheetGuard = () => !!(ti.value.trim() || de.value.trim() || $('#f-due').value);
+    sheetGuard = () => !!(ti.value.trim() || de.value.trim() || $('#f-due').value || $('#f-pin').checked);
     bindChips(v => { q = v; });
     bindQuickDates();
     bindTagPicker(tsel);
@@ -717,10 +722,10 @@ function openAdd(preQ, prefill) {
       if (!dupOk && similarTasks(v).some(x => x.exact && !x.t.done)) { // soft guard: ask once before creating an exact duplicate
         dupOk = true; $('#f-msg').textContent = 'Same task exists — tap Add again to create anyway'; ti.focus(); return;
       }
-      addTask({ title: v, detail: de.value.trim(), q, due: $('#f-due').value || null, personal: $('#f-prv').checked, repeat: $('#f-rep').value || null, tags: [...tsel] });
+      addTask({ title: v, detail: de.value.trim(), q, due: $('#f-due').value || null, personal: $('#f-prv').checked, pinned: $('#f-pin').checked, repeat: $('#f-rep').value || null, tags: [...tsel] });
       ti.value = ''; de.value = ''; setOpts(false); $('#f-sim').hidden = true; $('#f-sim').innerHTML = ''; dupOk = false; $('#f-due').value = '';
       $('#f-due').dispatchEvent(new Event('input', { bubbles: true }));
-      $('#f-rep').value = ''; $('#f-prv').checked = false;
+      $('#f-rep').value = ''; $('#f-prv').checked = false; $('#f-pin').checked = false;
       tsel.clear(); document.querySelectorAll('#panel [data-tg]').forEach(b => b.classList.remove('on'));
       $('#f-msg').textContent = 'Added ✓ → ' + QN[q];
       toast(`✓ Task added to ${QN[q]}: ${v.length > 28 ? v.slice(0, 28) + '…' : v}`, null, true);
@@ -751,6 +756,7 @@ function openEdit(id, back) { // back: optional function that reopens the list t
     <div class="lbl">Start date (optional — default: the day it was created)</div>${dateField('e-start', t.start, false)}
     <div class="lbl">Deadline</div>${dateField('e-due', t.due, true)}
     <div class="lbl">Type</div>${typeField('e-prv', t.personal)}
+    ${pinField('e-pin', t.pinned)}
     <div class="lbl">Progress</div>${progressField('e-pg', t.progress || 0)}
     <div class="lbl">Repeat</div>${repeatSelect('e-rep', t.repeat)}
     <div class="lbl">Tags</div>${tagPicker(tsel)}
@@ -767,14 +773,14 @@ function openEdit(id, back) { // back: optional function that reopens the list t
       if (!title) { $('#e-title').focus(); return false; }
       const rep = $('#e-rep').value || null;
       const dueV = $('#e-due').value || (rep ? today() : null);
-      patch(id, { progress: getPg(), personal: $('#e-prv').checked, repeat: rep, reopenOn: rep ? t.reopenOn : null, nextDue: rep ? t.nextDue : null, homeQ: q === t.q ? t.homeQ : null, title, detail: $('#e-detail').value.trim(), q, order: q === t.q ? t.order : null, promotedFor: q === t.q ? t.promotedFor : ($('#e-due').value || null), start: $('#e-start').value || null, due: dueV, tags: [...tsel] });
+      patch(id, { progress: getPg(), personal: $('#e-prv').checked, pinned: $('#e-pin').checked, repeat: rep, reopenOn: rep ? t.reopenOn : null, nextDue: rep ? t.nextDue : null, homeQ: q === t.q ? t.homeQ : null, title, detail: $('#e-detail').value.trim(), q, order: q === t.q ? t.order : null, promotedFor: q === t.q ? t.promotedFor : ($('#e-due').value || null), start: $('#e-start').value || null, due: dueV, tags: [...tsel] });
       return true;
     };
     const save = () => { if (apply()) finish(); };
     $('#e-done').onclick = () => { if (!apply()) return; toggle(id); finish(); };
     $('#e-save').onclick = save;
     // unsaved-changes guard: untouched -> outside tap / Esc / ✕ close at once; edited -> they ask "Save your changes?"
-    const snap = () => JSON.stringify([$('#e-title').value.trim(), $('#e-detail').value.trim(), q, $('#e-start').value, $('#e-due').value, $('#e-prv').checked, getPg(), $('#e-rep').value, [...tsel].sort()]);
+    const snap = () => JSON.stringify([$('#e-title').value.trim(), $('#e-detail').value.trim(), q, $('#e-start').value, $('#e-due').value, $('#e-prv').checked, $('#e-pin').checked, getPg(), $('#e-rep').value, [...tsel].sort()]);
     const init = snap(), dirty = () => snap() !== init;
     const ask = () => {
       if ($('#e-ask')) { $('#e-ask').scrollIntoView({ block: 'nearest' }); return; }
